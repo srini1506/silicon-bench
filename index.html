@@ -1,0 +1,854 @@
+<title>Silicon Bench — Architecture Decision Explorer</title>
+<style>
+  :root {
+    --ground:#0e1116; --panel:#161b22; --panel-2:#1c232c; --line:#2a323d;
+    --ink:#e6edf3; --ink-2:#aab5c0; --muted:#7c8894;
+    --accent:#38e1c8; --accent-dim:#1e6f68;
+    --pass:#56d364; --reject:#f0a830; --fail:#f7616b;
+    --shadow:0 1px 0 rgba(255,255,255,.02), 0 8px 30px rgba(0,0,0,.35);
+    --mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,"Liberation Mono",monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --r:10px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --ground:#f6f8fa; --panel:#ffffff; --panel-2:#f0f3f6; --line:#d9e0e7;
+      --ink:#16202b; --ink-2:#41505e; --muted:#6a7784;
+      --accent:#0f9c90; --accent-dim:#a7e6df;
+      --pass:#1f9d4d; --reject:#c9791a; --fail:#d83a44;
+      --shadow:0 1px 2px rgba(16,32,43,.05), 0 10px 30px rgba(16,32,43,.08);
+    }
+  }
+  :root[data-theme="dark"] {
+    --ground:#0e1116; --panel:#161b22; --panel-2:#1c232c; --line:#2a323d;
+    --ink:#e6edf3; --ink-2:#aab5c0; --muted:#7c8894;
+    --accent:#38e1c8; --accent-dim:#1e6f68; --pass:#56d364; --reject:#f0a830; --fail:#f7616b;
+    --shadow:0 1px 0 rgba(255,255,255,.02), 0 8px 30px rgba(0,0,0,.35);
+  }
+  :root[data-theme="light"] {
+    --ground:#f6f8fa; --panel:#ffffff; --panel-2:#f0f3f6; --line:#d9e0e7;
+    --ink:#16202b; --ink-2:#41505e; --muted:#6a7784;
+    --accent:#0f9c90; --accent-dim:#a7e6df; --pass:#1f9d4d; --reject:#c9791a; --fail:#d83a44;
+    --shadow:0 1px 2px rgba(16,32,43,.05), 0 10px 30px rgba(16,32,43,.08);
+  }
+
+  * { box-sizing:border-box; }
+  body { margin:0; }
+  .app {
+    background:var(--ground); color:var(--ink); font-family:var(--sans);
+    min-height:100vh; line-height:1.55; padding:clamp(16px,3vw,40px);
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:22px; }
+
+  .mono { font-family:var(--mono); }
+  .eyebrow { font-family:var(--mono); text-transform:uppercase; letter-spacing:.18em;
+    font-size:11px; color:var(--muted); }
+  h1,h2,h3 { text-wrap:balance; margin:0; font-weight:650; }
+  .tnum { font-variant-numeric:tabular-nums; }
+
+  header.bench { display:flex; flex-wrap:wrap; align-items:flex-end; gap:16px 28px;
+    border-bottom:1px solid var(--line); padding-bottom:20px; }
+  header.bench .title { display:flex; flex-direction:column; gap:8px; flex:1 1 320px; }
+  .brand { display:flex; align-items:center; gap:11px; }
+  .brand .dot { width:11px; height:11px; border-radius:50%; background:var(--accent);
+    box-shadow:0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .brand h1 { font-family:var(--mono); font-size:clamp(19px,2.4vw,25px); letter-spacing:.02em; }
+  .brand h1 b { color:var(--accent); font-weight:650; }
+  header.bench p.thesis { margin:0; color:var(--ink-2); font-size:15px; max-width:60ch; }
+  .header-side { display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
+  .scope-chip { font-family:var(--mono); font-size:11px; color:var(--ink-2);
+    border:1px solid var(--line); border-radius:100px; padding:6px 12px; background:var(--panel);
+    display:inline-flex; gap:8px; align-items:center; }
+  .scope-chip::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--reject); }
+  .theme-btn { font-family:var(--mono); font-size:11px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--ink-2); background:var(--panel); border:1px solid var(--line); border-radius:8px;
+    padding:7px 12px; cursor:pointer; }
+  .theme-btn:hover { border-color:var(--accent-dim); color:var(--ink); }
+
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:var(--r);
+    box-shadow:var(--shadow); }
+  .panel-h { display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+    padding:14px 18px; border-bottom:1px solid var(--line); }
+  .panel-h h2 { font-family:var(--mono); font-size:13px; letter-spacing:.06em; text-transform:uppercase; }
+  .panel-h .hint { font-size:12px; color:var(--muted); }
+  .panel-b { padding:18px; }
+
+  .console-grid { display:grid; grid-template-columns:1fr 1fr; gap:22px 30px; }
+  @media (max-width:720px){ .console-grid{ grid-template-columns:1fr; } }
+  .field { display:flex; flex-direction:column; gap:9px; }
+  .field .flabel { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  .field .flabel span:first-child { font-family:var(--mono); font-size:11px; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--ink-2); }
+  .field .readout { font-family:var(--mono); font-size:14px; color:var(--accent); font-weight:600; }
+  input[type=range]{ -webkit-appearance:none; appearance:none; width:100%; height:4px; border-radius:3px;
+    background:var(--line); outline:none; }
+  input[type=range]::-webkit-slider-thumb{ -webkit-appearance:none; width:16px; height:16px; border-radius:50%;
+    background:var(--accent); cursor:pointer; border:3px solid var(--panel);
+    box-shadow:0 0 0 1px var(--accent); }
+  input[type=range]::-moz-range-thumb{ width:16px; height:16px; border-radius:50%; background:var(--accent);
+    cursor:pointer; border:3px solid var(--panel); box-shadow:0 0 0 1px var(--accent); }
+  input[type=range]:focus-visible{ box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent); }
+  select{ font-family:var(--mono); font-size:13px; color:var(--ink); background:var(--panel-2);
+    border:1px solid var(--line); border-radius:8px; padding:8px 10px; width:100%; cursor:pointer; }
+  select:focus-visible{ outline:none; border-color:var(--accent); }
+
+  .presets { display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; }
+  .preset { font-family:var(--mono); font-size:11.5px; letter-spacing:.03em; color:var(--ink-2);
+    background:var(--panel-2); border:1px solid var(--line); border-radius:100px; padding:7px 13px; cursor:pointer; }
+  .preset:hover{ color:var(--ink); border-color:var(--accent-dim); }
+  .preset.active{ color:var(--ground); background:var(--accent); border-color:var(--accent); font-weight:600; }
+  .preset[data-kind="warn"].active{ background:var(--reject); border-color:var(--reject); }
+  .preset[data-kind="fail"].active{ background:var(--fail); border-color:var(--fail); }
+
+  .pipe { display:flex; gap:8px; overflow-x:auto; padding-bottom:6px; }
+  .step { flex:1 1 0; min-width:118px; border:1px solid var(--line); border-radius:9px;
+    background:var(--panel-2); padding:11px 12px; position:relative; transition:border-color .2s, background .2s;
+    display:flex; flex-direction:column; gap:7px; }
+  .step .snum { font-family:var(--mono); font-size:10px; color:var(--muted); letter-spacing:.1em; }
+  .step .sname { font-family:var(--mono); font-size:12px; color:var(--ink-2); letter-spacing:.02em; }
+  .step .schoice { font-family:var(--mono); font-size:11px; color:var(--ink); font-weight:600; line-height:1.35;
+    min-height:2.4em; word-break:break-word; }
+  .step .sdot { position:absolute; top:11px; right:11px; width:7px; height:7px; border-radius:50%;
+    background:var(--line); transition:background .2s, box-shadow .2s; }
+  .step[data-st="active"]{ border-color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,var(--panel-2)); }
+  .step[data-st="active"] .sdot{ background:var(--accent); box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 20%,transparent); }
+  .step[data-st="committed"]{ border-color:color-mix(in srgb,var(--pass) 55%,var(--line)); }
+  .step[data-st="committed"] .sdot{ background:var(--pass); }
+  .step[data-st="committed"] .schoice{ color:var(--pass); }
+  .step[data-st="backtrack"]{ border-color:var(--reject); background:color-mix(in srgb,var(--reject) 12%,var(--panel-2)); }
+  .step[data-st="backtrack"] .sdot{ background:var(--reject); box-shadow:0 0 0 5px color-mix(in srgb,var(--reject) 22%,transparent); }
+  .step[data-st="fail"]{ border-color:var(--fail); background:color-mix(in srgb,var(--fail) 12%,var(--panel-2)); }
+  .step[data-st="fail"] .sdot{ background:var(--fail); }
+  @keyframes pulse { 0%{ transform:scale(1);} 50%{ transform:scale(1.03);} 100%{ transform:scale(1);} }
+  .step.pulse{ animation:pulse .32s ease; }
+
+  .solver-foot { display:flex; align-items:center; gap:14px; margin-top:14px; flex-wrap:wrap; }
+  .btn { font-family:var(--mono); font-size:12px; letter-spacing:.06em; text-transform:uppercase;
+    color:var(--ink); background:var(--panel-2); border:1px solid var(--line); border-radius:8px;
+    padding:9px 15px; cursor:pointer; }
+  .btn:hover{ border-color:var(--accent); }
+  .btn.primary{ background:var(--accent); color:var(--ground); border-color:var(--accent); font-weight:600; }
+  .verdict { font-family:var(--mono); font-size:12.5px; padding:6px 12px; border-radius:7px; letter-spacing:.03em; }
+  .verdict.ok{ color:var(--pass); background:color-mix(in srgb,var(--pass) 14%,transparent); }
+  .verdict.bt{ color:var(--reject); background:color-mix(in srgb,var(--reject) 14%,transparent); }
+  .verdict.fail{ color:var(--fail); background:color-mix(in srgb,var(--fail) 14%,transparent); }
+
+  .log { margin-top:14px; border-top:1px solid var(--line); padding-top:12px;
+    font-family:var(--mono); font-size:12px; max-height:150px; overflow-y:auto; display:flex; flex-direction:column; gap:3px; }
+  .log .l { display:flex; gap:9px; color:var(--ink-2); }
+  .log .l .g { color:var(--muted); flex:0 0 auto; }
+  .log .l.rej .k{ color:var(--reject); }
+  .log .l.com .k{ color:var(--pass); }
+  .log .l.bt .k{ color:var(--reject); font-weight:600; }
+  .log .l .k{ flex:0 0 auto; }
+
+  /* scoring weights strip */
+  .weights { border:1px solid var(--line); border-radius:9px; background:var(--panel-2);
+    padding:13px 15px; margin-bottom:18px; display:flex; flex-direction:column; gap:12px; }
+  .wtitle { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  .wtitle > span:first-child { font-family:var(--mono); font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-2); }
+  .whint { font-family:var(--mono); font-size:11.5px; color:var(--accent); font-variant-numeric:tabular-nums; }
+  .wctls { display:grid; grid-template-columns:repeat(3,1fr); gap:12px 20px; }
+  @media (max-width:640px){ .wctls{ grid-template-columns:1fr; } }
+  .wctl { display:flex; flex-direction:column; gap:7px; }
+  .wctl > span { font-family:var(--mono); font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .wpresets { display:flex; flex-wrap:wrap; gap:7px; }
+
+  .ds-grid { display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr); gap:22px; }
+  @media (max-width:860px){ .ds-grid{ grid-template-columns:1fr; } }
+  .scatter-wrap { position:relative; }
+  canvas#scatter{ width:100%; height:340px; display:block; border-radius:8px;
+    background:var(--panel-2); border:1px solid var(--line); }
+  .axis-x { font-family:var(--mono); font-size:10.5px; color:var(--muted); letter-spacing:.08em; text-transform:uppercase; text-align:center; margin-top:6px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; margin-top:10px; font-family:var(--mono); font-size:11px; color:var(--ink-2); }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  .tooltip { position:absolute; pointer-events:none; z-index:6; background:var(--panel);
+    border:1px solid var(--accent-dim); border-radius:8px; padding:9px 11px; font-family:var(--mono);
+    font-size:11px; color:var(--ink); box-shadow:var(--shadow); opacity:0; transition:opacity .12s; max-width:260px; }
+
+  .table-scroll { overflow-x:auto; }
+  table.ds { width:100%; border-collapse:collapse; font-family:var(--mono); font-size:12px; }
+  table.ds th { text-align:right; font-weight:500; color:var(--muted); text-transform:uppercase; letter-spacing:.08em;
+    font-size:10px; padding:6px 9px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  table.ds th.l, table.ds td.l { text-align:left; }
+  table.ds td { text-align:right; padding:7px 9px; border-bottom:1px solid var(--line); color:var(--ink-2); white-space:nowrap; }
+  table.ds tr { cursor:pointer; }
+  table.ds tbody tr:hover td { background:var(--panel-2); color:var(--ink); }
+  table.ds tr.sel td { background:color-mix(in srgb,var(--accent) 12%,transparent); color:var(--ink); }
+  table.ds tr.committed td.l::before{ content:"◆ "; color:var(--reject); }
+  .pz { color:var(--accent); }
+  .barcell { position:relative; }
+  .bar { display:inline-block; height:5px; border-radius:3px; background:var(--accent); vertical-align:middle; }
+
+  .insp-head { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; margin-bottom:4px; }
+  .insp-head .rk { font-family:var(--mono); font-size:12px; color:var(--muted); }
+  .insp-head .sc { font-family:var(--mono); font-size:20px; color:var(--accent); font-weight:650; }
+
+  /* why this rank */
+  .why { border:1px solid var(--line); border-radius:9px; background:var(--panel-2); padding:14px 15px; margin:8px 0 18px; }
+  .wbar { display:flex; height:13px; border-radius:7px; overflow:hidden; margin:9px 0; background:var(--line); }
+  .wbar span { height:100%; display:block; }
+  .wkey { display:flex; flex-wrap:wrap; gap:14px; font-family:var(--mono); font-size:11px; color:var(--ink-2); }
+  .wkey i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+  .needcap { display:flex; flex-direction:column; gap:9px; margin-top:13px; }
+  .ncrow { display:grid; grid-template-columns:92px 1fr 50px; align-items:center; gap:11px; font-family:var(--mono); font-size:11px; }
+  .nclab { color:var(--muted); text-transform:uppercase; letter-spacing:.06em; font-size:10px; }
+  .ncbars { position:relative; height:9px; background:var(--line); border-radius:5px; }
+  .ncfill { position:absolute; left:0; top:0; height:100%; border-radius:5px; background:var(--accent); }
+  .ncfill.met { background:var(--pass); } .ncfill.short { background:var(--reject); }
+  .nctick { position:absolute; top:-3px; width:2px; height:15px; background:var(--ink); border-radius:1px; }
+  .ncval { text-align:right; color:var(--ink-2); }
+  .ncval.met { color:var(--pass); } .ncval.short { color:var(--reject); }
+
+  .insp-grid { display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  @media (max-width:860px){ .insp-grid{ grid-template-columns:1fr; } }
+  .params { display:flex; flex-direction:column; gap:2px; margin-top:8px; }
+  .prow { display:flex; justify-content:space-between; gap:14px; padding:5px 0; border-bottom:1px dashed var(--line);
+    font-family:var(--mono); font-size:11.5px; }
+  .prow .pk { color:var(--muted); }
+  .prow .pv { color:var(--ink); text-align:right; word-break:break-word; }
+  .router { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0 4px; }
+  .stg { font-family:var(--mono); font-size:10.5px; color:var(--ink-2); background:var(--panel-2);
+    border:1px solid var(--line); border-radius:6px; padding:5px 8px; position:relative; }
+  .stg::after{ content:"→"; position:absolute; right:-11px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:10px; }
+  .stg:last-child::after{ content:""; }
+  pre.code { font-family:var(--mono); font-size:11px; line-height:1.5; color:var(--ink-2);
+    background:var(--panel-2); border:1px solid var(--line); border-radius:8px; padding:12px 14px;
+    overflow-x:auto; margin:0; max-height:280px; }
+  pre.code .kw{ color:var(--accent); }
+  .sub { font-family:var(--mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:2px 0 4px; }
+
+  footer.bench { border-top:1px solid var(--line); padding-top:18px; color:var(--muted);
+    font-size:13px; display:flex; flex-direction:column; gap:8px; }
+  footer.bench b { color:var(--ink-2); font-weight:600; }
+  footer.bench .fnote { max-width:78ch; }
+
+  .empty { font-family:var(--mono); font-size:13px; color:var(--muted); padding:30px 10px; text-align:center; }
+  @media (prefers-reduced-motion: reduce){ .step.pulse{ animation:none; } }
+</style>
+
+<div class="app">
+<div class="wrap">
+
+  <header class="bench">
+    <div class="title">
+      <div class="brand">
+        <span class="dot" aria-hidden="true"></span>
+        <h1>SILICON&nbsp;<b>BENCH</b></h1>
+      </div>
+      <p class="thesis">A spec sheet goes in; a real backtracking constraint solver decides a storage-controller
+        configuration, then ranks the <em>whole</em> feasible design space by how well each option set fits your
+        targets. Drag the probes and watch it resolve.</p>
+    </div>
+    <div class="header-side">
+      <button class="theme-btn" id="themeBtn" type="button">◐ Theme</button>
+      <span class="scope-chip">Decision-support &amp; modeling — not a chip generator</span>
+    </div>
+  </header>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Spec console</h2><span class="hint">edit targets — the engine re-solves live</span></div>
+    <div class="panel-b">
+      <div class="console-grid">
+        <div class="field">
+          <div class="flabel"><span>Product class</span></div>
+          <select id="pcls" aria-label="Product class">
+            <option value="SSD">SSD — PCIe / NVMe</option>
+            <option value="UFS">UFS — embedded flash</option>
+            <option value="NAND_RAW">NAND_RAW — raw ONFI die</option>
+            <option value="DRAM_MODULE">DRAM_MODULE — DDR</option>
+            <option value="GPU">GPU — generic ASIC boot</option>
+            <option value="GENERIC_ASIC">GENERIC_ASIC</option>
+          </select>
+          <div class="prow" style="border:none;padding-top:4px"><span class="pk">interface</span><span class="pv" id="ifaceOut">PCIe Gen4 NVMe</span></div>
+        </div>
+        <div class="field">
+          <div class="flabel"><span>Capacity</span><span class="readout" id="capOut">1024 GB</span></div>
+          <input type="range" id="cap" min="0" max="11" step="1" value="7" aria-label="Capacity">
+        </div>
+        <div class="field">
+          <div class="flabel"><span>Random-read target</span><span class="readout" id="iopsOut">700k IOPS</span></div>
+          <input type="range" id="iops" min="0" max="12" step="1" value="9" aria-label="Random read IOPS">
+        </div>
+        <div class="field">
+          <div class="flabel"><span>Endurance</span><span class="readout" id="dwpdOut">0.6 DWPD</span></div>
+          <input type="range" id="dwpd" min="0" max="15" step="1" value="4" aria-label="Endurance DWPD">
+        </div>
+        <div class="field">
+          <div class="flabel"><span>BER target</span></div>
+          <select id="ber" aria-label="Bit error rate target">
+            <option value="0">— none specified</option>
+            <option value="1e-13">1e-13 (basic)</option>
+            <option value="1e-15">1e-15 (consumer)</option>
+            <option value="1e-16" selected>1e-16 (client/enterprise)</option>
+            <option value="1e-17">1e-17 (enterprise)</option>
+          </select>
+        </div>
+        <div class="field">
+          <div class="flabel"><span>Preset flavors</span></div>
+          <div class="presets" id="presets">
+            <button class="preset" type="button" data-p="consumer">Consumer 1TB</button>
+            <button class="preset" type="button" data-p="enterprise">Enterprise 8TB</button>
+            <button class="preset" type="button" data-p="boot">Boot 64GB</button>
+            <button class="preset" type="button" data-kind="warn" data-p="prosumer">Prosumer ↩ backtrack</button>
+            <button class="preset" type="button" data-kind="fail" data-p="unsat">Unsatisfiable</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Decision pipeline</h2><span class="hint">7 steps · try options in order · backtrack on conflict</span></div>
+    <div class="panel-b">
+      <div class="pipe" id="pipe"></div>
+      <div class="solver-foot">
+        <button class="btn primary" id="replay" type="button">▶ Replay solve</button>
+        <span id="verdict" class="verdict ok"></span>
+      </div>
+      <div class="log" id="log" aria-live="polite"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Feasible design space</h2><span class="hint" id="dsHint"></span></div>
+    <div class="panel-b">
+      <div class="weights">
+        <div class="wtitle"><span>Scoring weights</span><span class="whint" id="wnorm">perf 40% · rel 35% · eff 25%</span></div>
+        <div class="wctls">
+          <label class="wctl"><span>Performance</span><input type="range" id="wPerf" min="0" max="100" step="1" value="40" aria-label="Performance weight"></label>
+          <label class="wctl"><span>Reliability</span><input type="range" id="wRel" min="0" max="100" step="1" value="35" aria-label="Reliability weight"></label>
+          <label class="wctl"><span>Efficiency</span><input type="range" id="wEff" min="0" max="100" step="1" value="25" aria-label="Efficiency weight"></label>
+        </div>
+        <div class="wpresets" id="wpresets">
+          <button class="preset" type="button" data-w="balanced">Balanced</button>
+          <button class="preset" type="button" data-w="perf">Performance-first</button>
+          <button class="preset" type="button" data-w="endurance">Endurance-first</button>
+          <button class="preset" type="button" data-w="lean">Lean / low-cost</button>
+        </div>
+      </div>
+      <div class="ds-grid">
+        <div>
+          <div class="scatter-wrap">
+            <canvas id="scatter" aria-label="Design space scatter: performance fit versus efficiency"></canvas>
+            <div class="tooltip" id="tip"></div>
+          </div>
+          <div class="axis-x">performance fit →</div>
+          <div class="legend">
+            <span><i style="background:var(--accent)"></i>Pareto-optimal</span>
+            <span><i style="background:var(--muted)"></i>dominated</span>
+            <span><i style="background:var(--reject)"></i>solver's pick</span>
+            <span style="color:var(--accent)">◎ #1 by weights</span>
+            <span style="color:var(--muted)">dot size = reliability fit</span>
+          </div>
+        </div>
+        <div class="table-scroll">
+          <table class="ds" id="dsTable">
+            <thead><tr>
+              <th class="l">#</th><th class="l">device_config</th>
+              <th>score</th><th>perf</th><th>rel</th><th>eff</th><th>P</th>
+            </tr></thead>
+            <tbody id="dsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-h"><h2>Config inspector</h2><span class="hint" id="inspHint">click any point or row</span></div>
+    <div class="panel-b" id="inspBody"></div>
+  </section>
+
+  <footer class="bench">
+    <p class="fnote"><b>What this is.</b> A faithful in-browser port of the <span class="mono">semitwin</span> decision
+      engine: the same self-qualification + cross-step compatibility gates, the same depth-first backtracking, the same
+      multi-objective scoring. Every catalog value is illustrative, standards-vocabulary data — scores are
+      <em>relative rankings</em>, not absolute quality.</p>
+    <p class="fnote"><b>What it is not.</b> It does not synthesize analog/PHY/NAND-array IP or produce a fab-ready
+      chip. It shortens the “which configuration should we even build” exploration phase; real RTL, analog IP, and a
+      PDK take it the rest of the way. The generated Verilog is a demonstration control-logic stub for the open
+      OpenLane / SKY130 flow.</p>
+  </footer>
+
+</div>
+</div>
+
+<script>
+"use strict";
+const CATALOGS = {"init_spec":[{"id":"INIT_UFS_M-PHY_GEAR_AUTO","applies_to":["UFS"],"requires":{"interface_contains":"UFS"},"provides":{"link_layer":"UniPro","phy":"M-PHY"},"min_capacity_gb":0},{"id":"INIT_NVME_PCIE_STANDARD","applies_to":["SSD"],"requires":{"interface_contains":"PCIe"},"provides":{"link_layer":"PCIe","phy":"SerDes"},"min_capacity_gb":0},{"id":"INIT_ONFI_NAND_RESET","applies_to":["NAND_RAW"],"requires":{"interface_contains":"ONFI"},"provides":{"link_layer":"ONFI_async_or_sync","phy":"ONFI_PHY"},"min_capacity_gb":0},{"id":"INIT_DDR_JEDEC_TRAINING","applies_to":["DRAM_MODULE"],"requires":{"interface_contains":"DDR"},"provides":{"link_layer":"DDR_bus","phy":"DDR_PHY"},"min_capacity_gb":0},{"id":"INIT_GENERIC_ASIC_BOOT","applies_to":["GPU","GENERIC_ASIC"],"requires":{},"provides":{"link_layer":"generic","phy":"generic"},"min_capacity_gb":0}],
+"read_spec":[{"id":"READ_LOW_LATENCY_SHALLOW_Q","provides":{"queue_depth":8,"read_ahead":false,"target_profile":"low_latency"},"min_perf_random_read_iops":0,"max_perf_random_read_iops":150000},{"id":"READ_BALANCED_MEDIUM_Q","provides":{"queue_depth":32,"read_ahead":true,"target_profile":"balanced"},"min_perf_random_read_iops":50000,"max_perf_random_read_iops":400000},{"id":"READ_HIGH_THROUGHPUT_DEEP_Q","provides":{"queue_depth":128,"read_ahead":true,"target_profile":"throughput"},"min_perf_random_read_iops":300000,"max_perf_random_read_iops":100000000}],
+"write_spec":[{"id":"WRITE_DIRECT_NO_CACHE","provides":{"write_cache":"none","buffer_ratio":0.0},"requires":{"max_capacity_gb":128}},{"id":"WRITE_SMALL_CACHE_BUFFERED","provides":{"write_cache":"small_slc_or_dram","buffer_ratio":0.03},"requires":{"min_capacity_gb":64}},{"id":"WRITE_LARGE_CACHE_BOOSTER","provides":{"write_cache":"large_dynamic_pool","buffer_ratio":0.1},"requires":{"min_capacity_gb":256}}],
+"unmap_spec":[{"id":"UNMAP_IMMEDIATE","provides":{"unmap_mode":"immediate","backlog_needed":false},"requires":{"max_capacity_gb":256}},{"id":"UNMAP_DEFERRED_BACKLOG","provides":{"unmap_mode":"deferred_backlog","backlog_needed":true},"requires":{"min_capacity_gb":128}}],
+"media_algo":[{"id":"MEDIA_ALGO_BASIC","provides":{"wear_leveling":"static_dynamic","bad_block_mgmt":"reactive","ecc_class":"BCH","read_disturb_scan":false,"rain":false,"ldpc":false},"min_capacity_gb":0,"max_capacity_gb":64},{"id":"MEDIA_ALGO_STANDARD_LDPC","provides":{"wear_leveling":"dynamic_wear_aware","bad_block_mgmt":"proactive_scan","ecc_class":"LDPC","read_disturb_scan":true,"rain":false,"ldpc":true},"min_capacity_gb":64,"max_capacity_gb":1024},{"id":"MEDIA_ALGO_ENTERPRISE_RAIN_LDPC","provides":{"wear_leveling":"dynamic_wear_aware_with_refresh","bad_block_mgmt":"proactive_die_level","ecc_class":"LDPC","read_disturb_scan":true,"rain":true,"ldpc":true},"min_capacity_gb":512,"max_capacity_gb":1000000}],
+"reliability":[{"id":"RELIABILITY_ECC_ONLY","provides":{"scheme":"ecc_only","target_ber":1e-12},"requires":{"media_algo_in":["MEDIA_ALGO_BASIC","MEDIA_ALGO_STANDARD_LDPC"]},"max_endurance_dwpd":0.3},{"id":"RELIABILITY_ECC_PLUS_REFRESH","provides":{"scheme":"ecc_plus_refresh","target_ber":1e-14},"requires":{"media_algo_in":["MEDIA_ALGO_STANDARD_LDPC","MEDIA_ALGO_ENTERPRISE_RAIN_LDPC"],"needs_read_disturb_scan":true},"max_endurance_dwpd":1.0},{"id":"RELIABILITY_ECC_PLUS_RAIN","provides":{"scheme":"ecc_plus_rain","target_ber":1e-16},"requires":{"media_algo_in":["MEDIA_ALGO_ENTERPRISE_RAIN_LDPC"],"needs_rain":true},"max_endurance_dwpd":100.0}],
+"device_config":[{"id":"DEVCFG_SINGLE_PARTITION_SIMPLE_ROUTER","provides":{"sram_allocation_profile":"minimal","command_router":{"topology":"single_queue","stages":["command_parser","command_table","lun_table","fw_dispatch_queue"]}},"requires":{"max_capacity_gb":128}},{"id":"DEVCFG_MULTI_PARTITION_PRIORITY_ROUTER","provides":{"sram_allocation_profile":"balanced","command_router":{"topology":"rule_table_dispatch","stages":["routing_rule_table","link_layer_adapter","protocol_controller","rx_array_manager","command_parser","command_table","lun_table","fw_router","fw_routing_table","hw_fastpath","fw_software_queue"]}},"requires":{"min_capacity_gb":128,"max_capacity_gb":2048}},{"id":"DEVCFG_ENTERPRISE_NAMESPACE_ROUTER","provides":{"sram_allocation_profile":"high_performance","command_router":{"topology":"rule_table_dispatch_hw_accelerated","stages":["routing_rule_table","link_layer_adapter","protocol_controller","rx_array_manager","command_parser","command_table","lun_table","fw_router","fw_routing_table","hw_fastpath_accel","write_ahead_buffer","fw_polling_task","fw_software_queue"]}},"requires":{"min_capacity_gb":512}}]};
+const PIPELINE = ["init_spec","read_spec","write_spec","unmap_spec","media_algo","reliability","device_config"];
+const IFACE = {SSD:"PCIe Gen4 NVMe",UFS:"UFS 4.0",NAND_RAW:"ONFI 5.0",DRAM_MODULE:"DDR5-6400",GPU:"PCIe Gen5 x16",GENERIC_ASIC:"AXI internal"};
+
+function selfQualify(step, opt, spec){
+  const reasons=[]; const req=opt.requires||{};
+  if(opt.applies_to && !opt.applies_to.includes(spec.product_class))
+    reasons.push(`applies_to ${JSON.stringify(opt.applies_to)} but class is ${spec.product_class}`);
+  if(req.interface_contains && !spec.interface.toLowerCase().includes(String(req.interface_contains).toLowerCase()))
+    reasons.push(`interface '${spec.interface}' lacks token '${req.interface_contains}'`);
+  if(opt.min_capacity_gb!=null && spec.capacity_gb<opt.min_capacity_gb) reasons.push(`capacity ${spec.capacity_gb}GB < min ${opt.min_capacity_gb}GB`);
+  if(opt.max_capacity_gb!=null && spec.capacity_gb>opt.max_capacity_gb) reasons.push(`capacity ${spec.capacity_gb}GB > max ${opt.max_capacity_gb}GB`);
+  if(req.min_capacity_gb!=null && spec.capacity_gb<req.min_capacity_gb) reasons.push(`capacity ${spec.capacity_gb}GB < required min ${req.min_capacity_gb}GB`);
+  if(req.max_capacity_gb!=null && spec.capacity_gb>req.max_capacity_gb) reasons.push(`capacity ${spec.capacity_gb}GB > required max ${req.max_capacity_gb}GB`);
+  if(step==="read_spec"){
+    const t=spec.performance_targets.random_read_iops||0;
+    const lo=opt.min_perf_random_read_iops||0, hi=opt.max_perf_random_read_iops!=null?opt.max_perf_random_read_iops:Infinity;
+    if(!(lo<=t && t<=hi)) reasons.push(`random_read ${t} outside [${lo},${hi}]`);
+  }
+  if(step==="reliability"){
+    const e=spec.reliability_targets.endurance_dwpd||0, mx=opt.max_endurance_dwpd!=null?opt.max_endurance_dwpd:Infinity;
+    if(e>mx) reasons.push(`endurance ${e} DWPD > option max ${mx} DWPD`);
+  }
+  return {ok:reasons.length===0, reasons};
+}
+function checkCompat(step, opt, resolved, spec){
+  const reasons=[]; const req=opt.requires||{};
+  if(step==="reliability"){
+    const media=resolved.media_algo||{}; const mid=media._option_id;
+    const allowed=req.media_algo_in;
+    if(allowed && !allowed.includes(mid)) reasons.push(`needs media_algo in ${JSON.stringify(allowed)}, have ${mid}`);
+    if(req.needs_read_disturb_scan && !media.read_disturb_scan) reasons.push(`needs read_disturb_scan from media_algo`);
+    if(req.needs_rain && !media.rain) reasons.push(`needs rain from media_algo`);
+  }
+  if(step==="device_config"){
+    const u=resolved.unmap_spec||{};
+    if(u.backlog_needed && u.unmap_mode==="immediate") reasons.push(`backlog_needed but unmap_mode immediate`);
+  }
+  if(step==="write_spec"){
+    const init=resolved.init_spec||{};
+    if(init.phy==="ONFI_PHY" && (opt.provides||{}).write_cache==="large_dynamic_pool" && spec.capacity_gb<256)
+      reasons.push(`large write cache on small raw NAND — infeasible`);
+  }
+  return {ok:reasons.length===0, reasons};
+}
+function solveTraced(spec){
+  const steps=PIPELINE, cats={}; steps.forEach(s=>cats[s]=CATALOGS[s]);
+  const cursor=new Array(steps.length).fill(0);
+  const resolved={}; const events=[]; let i=0, guard=0;
+  while(i<steps.length){
+    if(guard++>5000) break;
+    const step=steps[i], opts=cats[step]; let found=false, j=cursor[i];
+    while(j<opts.length){
+      const opt=opts[j]; const sq=selfQualify(step,opt,spec);
+      if(!sq.ok){ events.push({t:"try",step,i,id:opt.id,ok:false,reasons:sq.reasons}); j++; continue; }
+      const cc=checkCompat(step,opt,resolved,spec);
+      if(cc.ok){
+        resolved[step]=Object.assign({},opt.provides,{_option_id:opt.id});
+        events.push({t:"commit",step,i,id:opt.id});
+        cursor[i]=j; found=true; break;
+      } else {
+        events.push({t:"try",step,i,id:opt.id,ok:false,reasons:cc.reasons});
+      }
+      j++;
+    }
+    if(found){ i++; continue; }
+    cursor[i]=0; delete resolved[step]; i--;
+    if(i<0){ return {ok:false,events,failStep:step}; }
+    cursor[i]+=1; delete resolved[steps[i]];
+    events.push({t:"backtrack",toStep:steps[i],toI:i,fromStep:step});
+  }
+  const chain={}; steps.forEach(s=>chain[s]=resolved[s]._option_id);
+  return {ok:true,events,chain};
+}
+function enumerateAll(spec){
+  const steps=PIPELINE, out=[]; const resolved={};
+  function rec(k){
+    if(k===steps.length){
+      const chain={}, params={};
+      steps.forEach(s=>{ chain[s]=resolved[s]._option_id; params[s]=Object.assign({},resolved[s]); });
+      out.push({chain,params}); return;
+    }
+    const step=steps[k];
+    for(const opt of CATALOGS[step]){
+      if(!selfQualify(step,opt,spec).ok) continue;
+      if(!checkCompat(step,opt,resolved,spec).ok) continue;
+      resolved[step]=Object.assign({},opt.provides,{_option_id:opt.id});
+      rec(k+1);
+      delete resolved[step];
+    }
+  }
+  rec(0); return out;
+}
+// scoring port — now returns full breakdown + weighted contributions
+let WEIGHTS={perf_fit:.40,reliability_fit:.35,efficiency:.25};
+const REF_IOPS=700000, REF_DWPD=3.0, BER_LO=12, BER_HI=17;
+const SRAM_COST={minimal:0,balanced:.5,high_performance:1};
+const clamp=(x,lo=0,hi=1)=>Math.max(lo,Math.min(hi,x));
+const norm=(x,lo,hi)=> hi<=lo?0:clamp((x-lo)/(hi-lo));
+const negLog10=x=>(!x||x<=0)?null:-Math.log10(x);
+function scorePoint(spec,p){
+  const rd=p.read_spec||{},wr=p.write_spec||{},me=p.media_algo||{},re=p.reliability||{},dv=p.device_config||{};
+  const router=dv.command_router||{};
+  const qd=norm(rd.queue_depth||8,8,128);
+  const rt=norm((router.stages||[]).length,4,13);
+  const ra=rd.read_ahead?1:0;
+  const buf=norm(wr.buffer_ratio||0,0,.1);
+  const sram=SRAM_COST[dv.sram_allocation_profile]??.5;
+  const rain=me.rain?1:0, ldpc=me.ldpc?1:0, rds=me.read_disturb_scan?1:0;
+  const berExp=negLog10(re.target_ber); const berS=berExp!=null?norm(berExp,BER_LO,BER_HI):0;
+  const iops=+(spec.performance_targets.random_read_iops||0); const perfNeed=norm(iops,0,REF_IOPS);
+  const end=+(spec.reliability_targets.endurance_dwpd||0); const endNeed=norm(end,0,REF_DWPD);
+  const bt=negLog10(spec.reliability_targets.ber_target); const berNeed=bt!=null?norm(bt,BER_LO,BER_HI):0;
+  const relNeed=Math.max(endNeed,berNeed);
+  const perfCap=.55*qd+.35*rt+.10*ra;
+  const relCap=.55*berS+.30*rain+.15*ldpc;
+  const perf_fit=clamp(1-Math.max(0,perfNeed-perfCap));
+  const reliability_fit=clamp(1-Math.max(0,relNeed-relCap));
+  const cost=(qd+rt+sram+buf+(0.5*rain+0.25*ldpc+0.25*rds))/5;
+  const efficiency=clamp(1-cost);
+  const tw=(WEIGHTS.perf_fit+WEIGHTS.reliability_fit+WEIGHTS.efficiency)||1;
+  const cPerf=WEIGHTS.perf_fit*perf_fit/tw, cRel=WEIGHTS.reliability_fit*reliability_fit/tw, cEff=WEIGHTS.efficiency*efficiency/tw;
+  const score=cPerf+cRel+cEff;
+  return {score,perf_fit,reliability_fit,efficiency,perfNeed,perfCap,relNeed,relCap,cost,cPerf,cRel,cEff};
+}
+function dominates(a,b){
+  const d=["perf_fit","reliability_fit","efficiency"];
+  const ge=d.every(k=>a.s[k]>=b.s[k]-1e-9), gt=d.some(k=>a.s[k]>b.s[k]+1e-9);
+  return ge&&gt;0;
+}
+function rankSpace(spec,points){
+  points.forEach(p=>p.s=scorePoint(spec,p.params));
+  points.forEach(p=>p.pareto=!points.some(q=>q!==p&&dominates(q,p)));
+  points.sort((a,b)=>b.s.score-a.s.score);
+  return points;
+}
+function genVerilog(stages){
+  const n=stages.length, w=Math.max(1,(n-1).toString(2).length);
+  const decls=stages.map((s,i)=>`    localparam S_${i} = ${i};  // ${s}`).join("\n");
+  const trans=stages.map((s,i)=>`            S_${i}: next_state = valid_in ? S_${Math.min(i+1,n-1)} : S_${i};`).join("\n");
+  return `// AUTO-GENERATED reference stub — generic command-router walk FSM.
+// Demonstration control-logic block for the OpenLane open-PDK integration
+// point. NOT production hardware; stage names come from the topology the
+// rules engine chose.
+module cmd_router_fsm (
+    input  wire clk,
+    input  wire rst_n,
+    input  wire valid_in,
+    output reg  [${w-1}:0] state_out
+);
+
+${decls}
+
+    reg [${w-1}:0] state, next_state;
+
+    always @(*) begin
+        case (state)
+${trans}
+            default: next_state = S_0;
+        endcase
+    end
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) state <= S_0;
+        else        state <= next_state;
+    end
+
+    always @(*) state_out = state;
+
+endmodule`;
+}
+
+// ---------------------------------------------------------------- UI
+const CAPS=[8,16,32,64,128,256,512,1024,2048,4096,8192,16384];
+const IOPSV=[0,5000,20000,50000,100000,150000,200000,300000,500000,700000,1000000,1500000,2000000];
+const DWPDV=[0.1,0.2,0.3,0.5,0.6,0.8,1.0,1.2,1.5,2.0,3.0,5.0,10.0,50.0,100.0,250.0];
+const $=id=>document.getElementById(id);
+const fmtInt=n=> n>=1000000?(n/1000000)+"M":n>=1000?(n/1000)+"k":""+n;
+let SPACE=[], SELECTED=null, ANIM=null, SPEC=null;
+
+function readSpec(){
+  const pc=$("pcls").value;
+  return {
+    product_name:"Interactive spec", product_class:pc, interface:IFACE[pc],
+    capacity_gb:CAPS[+$("cap").value],
+    performance_targets:{random_read_iops:IOPSV[+$("iops").value]},
+    reliability_targets:{endurance_dwpd:DWPDV[+$("dwpd").value], ber_target:(+$("ber").value)||null},
+    power_targets:{}
+  };
+}
+function syncReadouts(){
+  $("ifaceOut").textContent=IFACE[$("pcls").value];
+  $("capOut").textContent=CAPS[+$("cap").value]+" GB";
+  $("iopsOut").textContent=fmtInt(IOPSV[+$("iops").value])+" IOPS";
+  $("dwpdOut").textContent=DWPDV[+$("dwpd").value]+" DWPD";
+}
+function readWeights(){
+  WEIGHTS={perf_fit:+$("wPerf").value, reliability_fit:+$("wRel").value, efficiency:+$("wEff").value};
+  const t=(WEIGHTS.perf_fit+WEIGHTS.reliability_fit+WEIGHTS.efficiency)||1;
+  $("wnorm").textContent=`perf ${Math.round(WEIGHTS.perf_fit/t*100)}% · rel ${Math.round(WEIGHTS.reliability_fit/t*100)}% · eff ${Math.round(WEIGHTS.efficiency/t*100)}%`;
+}
+
+function stepShort(step,id){
+  if(!id) return "—";
+  return id.replace(/^(INIT_|READ_|WRITE_|UNMAP_|MEDIA_ALGO_|RELIABILITY_|DEVCFG_)/,"").replace(/_/g," ").toLowerCase();
+}
+function buildPipeSkeleton(){
+  const pipe=$("pipe"); pipe.innerHTML="";
+  PIPELINE.forEach((s,i)=>{
+    const el=document.createElement("div"); el.className="step"; el.dataset.st="pending"; el.dataset.step=s;
+    el.innerHTML=`<span class="snum">STEP ${i+1}</span><span class="sname">${s}</span>
+      <span class="schoice" data-choice></span><span class="sdot"></span>`;
+    pipe.appendChild(el);
+  });
+}
+function setStep(step,st,choiceId){
+  const el=$("pipe").querySelector(`.step[data-step="${step}"]`); if(!el) return;
+  el.dataset.st=st;
+  const c=el.querySelector("[data-choice]");
+  if(choiceId!==undefined) c.textContent=stepShort(step,choiceId);
+  if(st==="backtrack"||st==="active"){ el.classList.remove("pulse"); void el.offsetWidth; el.classList.add("pulse"); }
+}
+function logLine(cls,k,text){
+  const log=$("log"); const l=document.createElement("div"); l.className="l "+cls;
+  l.innerHTML=`<span class="g">▸</span><span class="k">${k}</span><span>${text}</span>`;
+  log.appendChild(l); log.scrollTop=log.scrollHeight;
+}
+
+function runAnimation(trace, reduced){
+  if(ANIM){ clearTimeout(ANIM.timer); ANIM.cancelled=true; }
+  const ctl={cancelled:false,timer:null}; ANIM=ctl;
+  $("log").innerHTML="";
+  PIPELINE.forEach(s=>setStep(s,"pending",null));
+  $("verdict").className="verdict"; $("verdict").textContent="";
+  const ev=trace.events; let k=0;
+  const D=reduced?0:230;
+  function finish(){
+    if(trace.ok){
+      PIPELINE.forEach(s=>{ if(trace.chain[s]) setStep(s,"committed",trace.chain[s]); });
+      const v=$("verdict"); v.className="verdict ok"; v.textContent="✓ RESOLVED — configuration committed";
+    } else {
+      setStep(trace.failStep,"fail",null);
+      const v=$("verdict"); v.className="verdict fail"; v.textContent="✕ UNSATISFIABLE — backtracking exhausted, no feasible configuration";
+      logLine("bt","UnsatisfiableError",`no option set satisfies these targets — relax endurance / capacity`);
+    }
+  }
+  function applyEvent(e){
+    if(e.t==="try"){ setStep(e.step,"active"); logLine("rej","reject "+stepShort(e.step,e.id), e.reasons[0]||"conflict"); }
+    else if(e.t==="commit"){ setStep(e.step,"committed",e.id); logLine("com","commit "+stepShort(e.step,e.id),"self-qual + compatibility pass"); }
+    else if(e.t==="backtrack"){
+      for(let x=e.toI;x<PIPELINE.length;x++) if(PIPELINE[x]!==e.toStep) setStep(PIPELINE[x],"pending",null);
+      setStep(e.toStep,"backtrack",null);
+      logLine("bt","↩ backtrack","no option worked downstream — revising "+e.toStep);
+    }
+  }
+  if(reduced){ ev.forEach(applyEvent); finish(); return; }
+  function tick(){
+    if(ctl.cancelled) return;
+    if(k>=ev.length){ finish(); return; }
+    applyEvent(ev[k++]);
+    ctl.timer=setTimeout(tick, ev[k-1] && ev[k-1].t==="backtrack"?D*1.7:D);
+  }
+  tick();
+}
+
+const cv=$("scatter"), ctx=cv.getContext("2d"); let PTS=[];
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function drawScatter(){
+  const dpr=window.devicePixelRatio||1;
+  const W=cv.clientWidth, H=cv.clientHeight;
+  cv.width=W*dpr; cv.height=H*dpr; ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  const pad={l:42,r:16,t:16,b:34};
+  const gx=x=>pad.l+x*(W-pad.l-pad.r), gy=y=>H-pad.b-y*(H-pad.t-pad.b);
+  ctx.strokeStyle=css("--line"); ctx.fillStyle=css("--muted"); ctx.lineWidth=1;
+  ctx.font="10px ui-monospace, monospace"; ctx.textAlign="center";
+  for(let t=0;t<=1.0001;t+=.25){
+    ctx.globalAlpha=.5; ctx.beginPath(); ctx.moveTo(gx(t),gy(0)); ctx.lineTo(gx(t),gy(1)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(gx(0),gy(t)); ctx.lineTo(gx(1),gy(t)); ctx.stroke();
+    ctx.globalAlpha=1; ctx.textAlign="center"; ctx.fillText(t.toFixed(2),gx(t),H-pad.b+15);
+    ctx.textAlign="right"; ctx.fillText(t.toFixed(2),pad.l-8,gy(t)+3);
+  }
+  ctx.save(); ctx.translate(13,(H-pad.b+pad.t)/2); ctx.rotate(-Math.PI/2);
+  ctx.fillStyle=css("--muted"); ctx.textAlign="center"; ctx.fillText("efficiency →",0,0); ctx.restore();
+  PTS=[];
+  if(!SPACE.length){ ctx.fillStyle=css("--muted"); ctx.textAlign="center";
+    ctx.fillText("no feasible configurations", W/2, H/2); return; }
+  const acc=css("--accent"), mut=css("--muted"), rej=css("--reject"), ink=css("--ink");
+  SPACE.forEach((p,idx)=>{
+    const x=gx(p.s.perf_fit), y=gy(p.s.efficiency), r=4+p.s.reliability_fit*8;
+    PTS.push({x,y,r:Math.max(r,8),idx});
+    ctx.beginPath(); ctx.arc(x,y,r,0,7);
+    ctx.fillStyle=p.pareto?acc:mut; ctx.globalAlpha=p.pareto?.92:.5; ctx.fill(); ctx.globalAlpha=1;
+    if(p===SELECTED){ ctx.strokeStyle=ink; ctx.lineWidth=2; ctx.stroke(); }
+    if(p.committed){ ctx.strokeStyle=rej; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(x,y,r+4,0,7); ctx.stroke(); }
+    if(idx===0){ ctx.strokeStyle=acc; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(x,y,r+8,0,7); ctx.stroke();
+      ctx.fillStyle=acc; ctx.font="bold 10px ui-monospace, monospace"; ctx.textAlign="center"; ctx.fillText("#1",x,y-r-12); }
+  });
+}
+function pointAt(mx,my){
+  let best=null,bd=1e9;
+  for(const pt of PTS){ const d=(pt.x-mx)**2+(pt.y-my)**2; if(d<pt.r*pt.r+40 && d<bd){ bd=d; best=pt; } }
+  return best;
+}
+cv.addEventListener("mousemove",e=>{
+  const r=cv.getBoundingClientRect(), mx=e.clientX-r.left, my=e.clientY-r.top;
+  const hit=pointAt(mx,my); const tip=$("tip");
+  if(hit){ const p=SPACE[hit.idx];
+    tip.style.opacity=1; tip.style.left=Math.min(mx+14,cv.clientWidth-190)+"px"; tip.style.top=(my+10)+"px";
+    tip.innerHTML=`<b style="color:var(--accent)">#${SPACE.indexOf(p)+1}</b> score ${p.s.score.toFixed(3)} ${p.pareto?'<span class="pz">·pareto</span>':''}<br>`+
+      `${stepShort("media_algo",p.chain.media_algo)}<br>${stepShort("device_config",p.chain.device_config)}<br>`+
+      `perf ${p.s.perf_fit.toFixed(2)} · rel ${p.s.reliability_fit.toFixed(2)} · eff ${p.s.efficiency.toFixed(2)}`;
+  } else tip.style.opacity=0;
+});
+cv.addEventListener("mouseleave",()=>$("tip").style.opacity=0);
+cv.addEventListener("click",e=>{
+  const r=cv.getBoundingClientRect(); const hit=pointAt(e.clientX-r.left,e.clientY-r.top);
+  if(hit){ select(SPACE[hit.idx]); }
+});
+
+function renderTable(){
+  const body=$("dsBody"); body.innerHTML="";
+  if(!SPACE.length){ body.innerHTML=`<tr><td colspan="7" class="l"><span class="empty" style="padding:16px">— none —</span></td></tr>`; return; }
+  SPACE.forEach((p,i)=>{
+    const tr=document.createElement("tr");
+    if(p===SELECTED) tr.className="sel"; if(p.committed) tr.classList.add("committed");
+    const bw=Math.round(p.s.score*46);
+    tr.innerHTML=`<td class="l">${i+1}</td>
+      <td class="l">${stepShort("device_config",p.chain.device_config)}</td>
+      <td class="barcell tnum">${p.s.score.toFixed(3)} <span class="bar" style="width:${bw}px"></span></td>
+      <td class="tnum">${p.s.perf_fit.toFixed(2)}</td>
+      <td class="tnum">${p.s.reliability_fit.toFixed(2)}</td>
+      <td class="tnum">${p.s.efficiency.toFixed(2)}</td>
+      <td>${p.pareto?'<span class="pz">◆</span>':'·'}</td>`;
+    tr.addEventListener("click",()=>select(p));
+    body.appendChild(tr);
+  });
+}
+function prettyVal(v){
+  if(typeof v==="boolean") return v?"true":"false";
+  if(typeof v==="object") return Array.isArray(v)?v.length+" stages":"{…}";
+  return String(v);
+}
+function ncRow(label,need,cap){
+  const met=cap>=need-1e-9;
+  return `<div class="ncrow"><span class="nclab">${label}</span>
+    <span class="ncbars"><span class="ncfill ${met?'met':'short'}" style="width:${Math.round(cap*100)}%"></span><span class="nctick" style="left:${Math.round(need*100)}%"></span></span>
+    <span class="ncval ${met?'met':'short'}">${met?'met':'short'}</span></div>`;
+}
+function costRow(cost){
+  return `<div class="ncrow"><span class="nclab">cost</span>
+    <span class="ncbars"><span class="ncfill" style="width:${Math.round(cost*100)}%;background:var(--muted)"></span></span>
+    <span class="ncval">${cost.toFixed(2)}</span></div>`;
+}
+function renderInspector(){
+  const box=$("inspBody");
+  if(!SELECTED){ box.innerHTML=`<div class="empty">Solve a spec to inspect a configuration.</div>`; return; }
+  const p=SELECTED, rank=SPACE.indexOf(p)+1, s=p.s;
+  const router=(p.params.device_config||{}).command_router||{};
+  const stages=router.stages||[];
+  let paramsHtml="";
+  PIPELINE.forEach(st=>{
+    const pr=p.params[st]||{};
+    const entries=Object.entries(pr).filter(([k])=>k!=="_option_id"&&k!=="command_router"&&k!=="partitioning");
+    if(!entries.length) return;
+    paramsHtml+=`<div class="sub">${st} · ${stepShort(st,p.chain[st])}</div>`;
+    entries.forEach(([k,v])=>{ paramsHtml+=`<div class="prow"><span class="pk">${k}</span><span class="pv">${prettyVal(v)}</span></div>`; });
+  });
+  const esc=x=>x.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  const verilog=esc(genVerilog(stages)).replace(/\b(module|localparam|always|input|output|reg|wire|case|endcase|begin|end|endmodule|posedge|negedge)\b/g,m=>`<span class="kw">${m}</span>`);
+  box.innerHTML=`
+    <div class="insp-head">
+      <span class="rk">RANK #${rank}${p.committed?" · solver's pick":""}${p.pareto?" · pareto-optimal":""}</span>
+      <span class="sc">${s.score.toFixed(3)}</span>
+      <span class="rk">perf ${s.perf_fit.toFixed(2)} · rel ${s.reliability_fit.toFixed(2)} · eff ${s.efficiency.toFixed(2)}</span>
+    </div>
+    <div class="why">
+      <div class="sub">why this rank · weighted score = ${s.score.toFixed(3)}</div>
+      <div class="wbar">
+        <span style="width:${(s.cPerf*100).toFixed(1)}%;background:var(--accent)" title="performance contribution"></span>
+        <span style="width:${(s.cRel*100).toFixed(1)}%;background:var(--pass)" title="reliability contribution"></span>
+        <span style="width:${(s.cEff*100).toFixed(1)}%;background:var(--muted)" title="efficiency contribution"></span>
+      </div>
+      <div class="wkey">
+        <span><i style="background:var(--accent)"></i>performance +${s.cPerf.toFixed(3)}</span>
+        <span><i style="background:var(--pass)"></i>reliability +${s.cRel.toFixed(3)}</span>
+        <span><i style="background:var(--muted)"></i>efficiency +${s.cEff.toFixed(3)}</span>
+      </div>
+      <div class="needcap">
+        ${ncRow("performance",s.perfNeed,s.perfCap)}
+        ${ncRow("reliability",s.relNeed,s.relCap)}
+        ${costRow(s.cost)}
+      </div>
+      <div class="sub" style="margin-top:11px;color:var(--muted)">bar = this config's capability · tick = target need · segments above sum to the score under current weights</div>
+    </div>
+    <div class="insp-grid">
+      <div>
+        <div class="sub">resolved parameters</div>
+        <div class="params">${paramsHtml}</div>
+        <div class="sub" style="margin-top:16px">command-router pipeline · ${router.topology||""}</div>
+        <div class="router">${stages.map(x=>`<span class="stg">${x}</span>`).join("")}</div>
+      </div>
+      <div>
+        <div class="sub">generated verilog · OpenLane / SKY130 stub</div>
+        <pre class="code">${verilog}</pre>
+      </div>
+    </div>`;
+}
+function select(p){ SELECTED=p; drawScatter(); renderTable(); renderInspector(); }
+
+function rescore(){
+  if(!SPACE.length || !SPEC){ return; }
+  rankSpace(SPEC, SPACE);
+  $("dsHint").textContent=`${SPACE.length} feasible · ${SPACE.filter(p=>p.pareto).length} pareto-optimal`;
+  drawScatter(); renderTable(); renderInspector();
+}
+
+function recompute(reduced){
+  const spec=readSpec(); SPEC=spec; syncReadouts();
+  const trace=solveTraced(spec);
+  SPACE=rankSpace(spec, enumerateAll(spec));
+  const committedChain = trace.ok?trace.chain:null;
+  SPACE.forEach(p=>{ p.committed = committedChain && PIPELINE.every(s=>p.chain[s]===committedChain[s]); });
+  SELECTED = SPACE.find(p=>p.committed) || SPACE[0] || null;
+  $("dsHint").textContent = SPACE.length? `${SPACE.length} feasible · ${SPACE.filter(p=>p.pareto).length} pareto-optimal` : "0 feasible";
+  runAnimation(trace, reduced);
+  drawScatter(); renderTable(); renderInspector();
+}
+
+function setControls(o){
+  if(o.pc) $("pcls").value=o.pc;
+  $("cap").value=CAPS.indexOf(o.cap);
+  $("iops").value=IOPSV.indexOf(o.iops);
+  $("dwpd").value=DWPDV.indexOf(o.dwpd);
+  $("ber").value=o.ber||"1e-16";
+}
+const PRESETS={
+  consumer:{pc:"SSD",cap:1024,iops:700000,dwpd:0.6,ber:"1e-16"},
+  enterprise:{pc:"SSD",cap:8192,iops:1500000,dwpd:3.0,ber:"1e-17"},
+  boot:{pc:"SSD",cap:64,iops:20000,dwpd:0.2,ber:"1e-15"},
+  prosumer:{pc:"SSD",cap:1024,iops:500000,dwpd:1.5,ber:"1e-16"},
+  unsat:{pc:"SSD",cap:1024,iops:500000,dwpd:250,ber:"1e-17"}
+};
+function markPreset(name){ document.querySelectorAll("#presets .preset").forEach(b=>b.classList.toggle("active",b.dataset.p===name)); }
+
+const WPRESETS={ balanced:[40,35,25], perf:[70,20,10], endurance:[20,60,20], lean:[20,20,60] };
+function markWPreset(name){ document.querySelectorAll("#wpresets .preset").forEach(b=>b.classList.toggle("active",b.dataset.w===name)); }
+
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+["cap","iops","dwpd"].forEach(id=>$(id).addEventListener("input",()=>{ markPreset(null); recompute(reducedMotion); }));
+["pcls","ber"].forEach(id=>$(id).addEventListener("change",()=>{ markPreset(null); recompute(reducedMotion); }));
+$("replay").addEventListener("click",()=>{ const t=solveTraced(readSpec()); runAnimation(t,reducedMotion); });
+document.querySelectorAll("#presets .preset").forEach(b=>b.addEventListener("click",()=>{
+  setControls(PRESETS[b.dataset.p]); markPreset(b.dataset.p); recompute(reducedMotion);
+}));
+["wPerf","wRel","wEff"].forEach(id=>$(id).addEventListener("input",()=>{ markWPreset(null); readWeights(); rescore(); }));
+document.querySelectorAll("#wpresets .preset").forEach(b=>b.addEventListener("click",()=>{
+  const v=WPRESETS[b.dataset.w]; $("wPerf").value=v[0]; $("wRel").value=v[1]; $("wEff").value=v[2];
+  markWPreset(b.dataset.w); readWeights(); rescore();
+}));
+$("themeBtn").addEventListener("click",()=>{
+  const cur=document.documentElement.getAttribute("data-theme");
+  const next = cur==="dark"?"light": cur==="light"?"dark": (matchMedia("(prefers-color-scheme: dark)").matches?"light":"dark");
+  document.documentElement.setAttribute("data-theme",next); drawScatter();
+});
+let rz; window.addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(drawScatter,120); });
+
+buildPipeSkeleton(); markPreset("consumer"); markWPreset("balanced"); readWeights(); recompute(reducedMotion);
+</script>

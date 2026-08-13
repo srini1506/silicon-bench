@@ -1,0 +1,5 @@
+# Only index.html + README belong here.
+*
+!index.html
+!README.md
+!.gitignore
