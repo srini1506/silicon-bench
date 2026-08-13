@@ -1,5 +1,7 @@
-# Only index.html + README belong here.
+# Allowlist: ONLY these files are ever published. Everything else (any Python,
+# catalogs, scratch files) is ignored so proprietary code can never leak in.
 *
 !index.html
 !README.md
+!og.png
 !.gitignore
