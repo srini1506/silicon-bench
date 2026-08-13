@@ -7,7 +7,7 @@ reliability → device config), qualifying each option, checking cross-step
 compatibility, and revising earlier decisions when a later step has no valid
 choice.
 
-**[▶ Live demo](https://REPLACE_WITH_YOUR_PAGES_URL)**
+**[▶ Live demo](https://srini1506.github.io/silicon-bench/)**
 
 The entire tool runs client-side — no backend, no tracking, no network calls.
 
